@@ -4,7 +4,4 @@ peft==0.17.1
 datasets>=3,<5
 jaxtyping==0.3.2
 termcolor
-pyarrow
-scikit-learn
 accelerate
-tqdm

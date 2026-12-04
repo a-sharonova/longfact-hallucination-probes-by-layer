@@ -11,7 +11,7 @@ import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
 RESULTS = ROOT / 'results'
-FIGURES = ROOT / 'figures'
+FIGURES = ROOT / 'runs' / 'figures'
 NAVY = '#304C89'
 TEAL = '#087F8C'
 INK = '#172B4D'
