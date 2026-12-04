@@ -10,7 +10,13 @@ This experiment compares linear hallucination probes trained on activations from
 
 Stopping at block 14 cut scoring time by 50.5% in this benchmark. Timing starts after model loading and data preparation. It measures a separate pass over completed answers. Text generation uses the full model.
 
-## Run the experiment
+## Quick check with trained probes
+
+Open [the quick-check Colab](https://colab.research.google.com/drive/1DQAVCR3KNdzgocsx00P0EGt7uT6AspLH), select a **GPU runtime**, and choose **Run all**. It loads the trained probes and checks scoring on 16 held-out LongFact answers. The first run downloads the frozen Llama model.
+
+For a local GPU run, open [quick_check_trained_probes.ipynb](quick_check_trained_probes.ipynb) from the repository root. The [probe checkpoint](checkpoints/longfact_llama3_1_8b_linear.safetensors) contains the weights and biases from the completed 32-block experiment. The tensors are named `block_00.weight`, `block_00.bias`, and so on through block 31.
+
+## Retrain and reproduce the full experiment
 
 Open [the Colab notebook](https://colab.research.google.com/drive/1q5BB7QeFv2WbJ-yCwVdVfFObLXdvdpos), select a **GPU runtime** such as T4, and choose **Run all**. The notebook downloads the pinned model and data, trains a separate probe for each block, scores the held-out test set, calculates intervals, and benchmarks blocks 14 and 30. The full experiment can take hours.
 
