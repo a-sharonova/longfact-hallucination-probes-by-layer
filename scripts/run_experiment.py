@@ -4,6 +4,7 @@ import json
 import math
 import subprocess
 import sys
+import time
 from copy import deepcopy
 from pathlib import Path
 
@@ -13,6 +14,7 @@ import pyarrow.parquet as pq
 import torch
 from huggingface_hub import hf_hub_download, snapshot_download
 from safetensors import safe_open
+from safetensors.torch import load_file
 from torch.utils.data import ConcatDataset
 from tqdm.auto import tqdm
 from transformers import AutoConfig, AutoModel, AutoTokenizer, get_linear_schedule_with_warmup
@@ -32,6 +34,8 @@ DATASETS = {
     "LongFact++": ("obalcells/longfact-augmented-annotations", "63174c7ea9111adb6f4c4ea61895af3e3740d997"),
 }
 CONTEXT = 1536
+
+
 def prepare_experiment(run_directory):
     """Load the pinned data, tokenizer, hyperparameters, and upstream probe functions."""
     source = (run_directory / "upstream").resolve()
@@ -84,6 +88,18 @@ class LayerExperiment:
             raise ValueError("The pinned LongFact splits have unexpected sizes.")
         return ConcatDataset([train, augmented]), test
 
+    def load_trained_heads(self, checkpoint):
+        """Load the frozen probe heads and the full backbone needed to score them."""
+        self.model = extend_backbone(self.model)
+        tensors = load_file(checkpoint, device="cpu")
+        heads = new_heads(self, ALL_BLOCKS)
+        for block, head in heads.items():
+            head.load_state_dict({
+                name: tensors[f"block_{block:02d}.{name}"] for name in ("weight", "bias")
+            })
+            head.eval()
+        return heads
+
     def fit_and_score(self, train, test, run_directory):
         first_directory = run_directory / "first_five"
         first_heads = train_heads(self, train, FIRST_BLOCKS, first_directory)
@@ -103,6 +119,7 @@ class LayerExperiment:
         savings.to_csv(run_directory / "benchmark_savings.csv")
         return timings
 
+
 def read_rows(source_name, split):
     repo, revision = DATASETS[source_name]
     path = hf_hub_download(repo, f"{MODEL}/{split}-00000-of-00001.parquet",
@@ -118,6 +135,7 @@ def prepare_rows(experiment, rows, name):
         neg_weight=10.0, shuffle=False, default_ignore=False, ignore_buffer=0,
     )
     return experiment.dataset_type(experiment.convert_dataset(rows), config, experiment.tokenizer)
+
 
 def load_backbone():
     dtype = torch.float16
@@ -160,6 +178,7 @@ def load_backbone():
     model.norm = torch.nn.Identity()
     return model.requires_grad_(False).eval()
 
+
 def extend_backbone(model):
     if len(model.layers) == 31:
         # Reuse the already loaded backbone and load only the last decoder block.
@@ -188,6 +207,7 @@ def extend_backbone(model):
     print(f"All 32 decoder blocks loaded on {torch.cuda.get_device_name()}.", flush=True)
     return model
 
+
 @torch.no_grad()
 def capture_blocks(experiment, item, blocks):
     model = experiment.model
@@ -210,6 +230,7 @@ def capture_blocks(experiment, item, blocks):
     with experiment.add_hooks(module_forward_pre_hooks=[], module_forward_hooks=hooks):
         model(inputs_embeds=vectors, attention_mask=torch.ones_like(ids, device=device), use_cache=False)
     return features
+
 
 def response_loss(experiment, logits, item, token_count, span_count, omega):
     # Convert each upstream per-response mean into its share of the full batch.
@@ -238,6 +259,7 @@ def new_heads(experiment, blocks):
         torch.nn.init.normal_(head.weight, std=0.01)
         torch.nn.init.zeros_(head.bias)
     return {b: deepcopy(head) for b in blocks}
+
 
 def train_heads(experiment, dataset, blocks, directory):
     model = experiment.model
@@ -291,6 +313,7 @@ def train_heads(experiment, dataset, blocks, directory):
             temporary.replace(path)
     return heads
 
+
 @torch.no_grad()
 def score_responses(experiment, heads, dataset):
     records = []
@@ -312,6 +335,7 @@ def score_in_chunks(experiment, heads, test, directory):
     if sum(counts) != 18_362:
         raise ValueError("The held-out split has an unexpected number of labeled entities.")
 
+    directory.mkdir(parents=True, exist_ok=True)
     for head in heads.values():
         head.eval()
     parts = []
@@ -334,15 +358,13 @@ def score_in_chunks(experiment, heads, test, directory):
         parts.append(frame)
     return pd.concat(parts, ignore_index=True)
 
-def benchmark_depths(experiment, train, test):
-    import time
 
+def benchmark_depths(experiment, train, test):
     profile_model = experiment.model
     full_layers = profile_model.layers
     gpu = torch.cuda.get_device_name()
     print(f"GPU: {gpu}", flush=True)
-    profile_modes = {"train_14": (14,), "train_30": (30,),
-                     "test_30": (30,), "test_14": (14,)}
+    profile_modes = {"train_14": 14, "train_30": 30, "test_30": 30, "test_14": 14}
 
     def sample_by_length(dataset, count=24):
         order = sorted(range(len(dataset)),
@@ -354,47 +376,47 @@ def benchmark_depths(experiment, train, test):
     test_sample = sample_by_length(test)
 
     @torch.no_grad()
-    def timed_activations(item, blocks):
+    def timed_activations(item, block):
         length = int(item["attention_mask"].sum())
         ids = item["input_ids"][:length].unsqueeze(0)
         embed = profile_model.get_input_embeddings()
         device = next(profile_model.layers[0].parameters()).device
-        features = {}
+        activation = None
 
-        def capture(block):
-            def hook(module, args, output):
-                hidden = output[0] if isinstance(output, tuple) else output
-                features[block] = hidden[0].detach()
-            return hook
+        def capture(module, args, output):
+            nonlocal activation
+            hidden = output[0] if isinstance(output, tuple) else output
+            activation = hidden[0].detach()
 
         start = time.perf_counter()
         vectors = embed(ids.to(embed.weight.device)).to(device)
         mask = torch.ones_like(ids, device=device)
         torch.cuda.synchronize()
         after_input = time.perf_counter()
-        hooks = [(profile_model.layers[b], capture(b)) for b in blocks]
+        hooks = [(profile_model.layers[block], capture)]
         with experiment.add_hooks(module_forward_pre_hooks=[], module_forward_hooks=hooks):
             profile_model(inputs_embeds=vectors, attention_mask=mask, use_cache=False)
         torch.cuda.synchronize()
         after_forward = time.perf_counter()
-        features = {b: hidden.cpu() for b, hidden in features.items()}
+        activation = activation.cpu()
         torch.cuda.synchronize()
         after_copy = time.perf_counter()
-        return features, np.diff([start, after_input, after_forward, after_copy])
+        return activation, np.diff([start, after_input, after_forward, after_copy])
 
     profile_rows = []
     try:
-        for mode, blocks in profile_modes.items():
+        for mode, block in profile_modes.items():
             print(f"Profiling {mode}", flush=True)
             training = mode.startswith("train")
             sample = train_sample if training else test_sample
-            profile_model.layers = full_layers[:max(blocks) + 1]
-            heads = {blocks[0]: new_heads(experiment, blocks)[blocks[0]]}
-            opt = torch.optim.AdamW([p for b in blocks for p in heads[b].parameters()], lr=experiment.lr) if training else None
-            training_batches = (len(sample) + experiment.batch - 1) // experiment.batch
-            scheduler = get_linear_schedule_with_warmup(opt, 0, training_batches) if training else None
+            profile_model.layers = full_layers[:block + 1]
+            head = new_heads(experiment, (block,))[block]
+            if training:
+                optimizer = torch.optim.AdamW(head.parameters(), lr=experiment.lr)
+                steps = math.ceil(len(sample) / experiment.batch)
+                scheduler = get_linear_schedule_with_warmup(optimizer, 0, steps)
             for item in sample[:2]:
-                timed_activations(item, blocks)
+                timed_activations(item, block)
 
             totals = np.zeros(5)
             for first in range(0, len(sample), experiment.batch):
@@ -403,28 +425,28 @@ def benchmark_depths(experiment, train, test):
                     t0 = time.perf_counter()
                     token_count = sum(int((item["classification_labels"] != -100).sum()) for item in batch)
                     span_count = sum(len(item["pos_spans"]) + len(item["neg_spans"]) for item in batch)
-                    opt.zero_grad(set_to_none=True)
+                    optimizer.zero_grad(set_to_none=True)
                     totals[4] += time.perf_counter() - t0
                 for item in batch:
-                    features, elapsed = timed_activations(item, blocks)
+                    activation, elapsed = timed_activations(item, block)
                     totals[:3] += elapsed
                     t0 = time.perf_counter()
-                    for block in blocks:
-                        with torch.set_grad_enabled(training):
-                            logits = heads[block](features[block].float()).squeeze(-1)
-                            if training:
-                                response_loss(experiment, logits, item, token_count, span_count, omega=0.5).backward()
-                            else:
-                                probabilities = logits.sigmoid()
-                                scores = [probabilities[a:b + 1].max().item()
-                                                 for a, b in item["pos_spans"] + item["neg_spans"]]
+                    with torch.set_grad_enabled(training):
+                        logits = head(activation.float()).squeeze(-1)
+                        if training:
+                            response_loss(experiment, logits, item, token_count, span_count, omega=0.5).backward()
+                        else:
+                            probabilities = logits.sigmoid()
+                            # Include per-span scoring in the measured work.
+                            _ = [probabilities[a:b + 1].max().item()
+                                 for a, b in item["pos_spans"] + item["neg_spans"]]
                     totals[3] += time.perf_counter() - t0
                 if training:
                     t0 = time.perf_counter()
-                    for block in blocks:
-                        torch.nn.utils.clip_grad_norm_(heads[block].parameters(), experiment.settings["max_grad_norm"],
-                                                       error_if_nonfinite=True)
-                    opt.step()
+                    torch.nn.utils.clip_grad_norm_(
+                        head.parameters(), experiment.settings["max_grad_norm"], error_if_nonfinite=True,
+                    )
+                    optimizer.step()
                     scheduler.step()
                     totals[4] += time.perf_counter() - t0
 
@@ -437,9 +459,10 @@ def benchmark_depths(experiment, train, test):
     ]).set_index("mode")
     stages = list(profile.columns[1:])
     profile["total_seconds"] = profile[stages].sum(axis=1)
-    profile["collection_share"] = profile[["input", "backbone_forward", "copy_to_cpu"]].sum(axis=1) / profile.total_seconds
+    activation_seconds = profile[["input", "backbone_forward", "copy_to_cpu"]].sum(axis=1)
+    profile["collection_share"] = activation_seconds / profile.total_seconds
     profile.insert(0, "gpu", gpu)
-    profile["activation_seconds"] = profile[["input", "backbone_forward", "copy_to_cpu"]].sum(axis=1)
+    profile["activation_seconds"] = activation_seconds
     columns = ["activation_seconds", "total_seconds"]
     estimates = {}
     combined = {14: 0, 30: 0}
