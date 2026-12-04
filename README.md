@@ -1,4 +1,4 @@
-# Where does the hallucination signal appear in Llama?
+# Hallucination detection across Llama layers
 
 This experiment compares linear hallucination probes trained on activations from **all 32 decoder blocks** of Llama 3.1 8B Instruct. It asks how early in the model a probe can detect unsupported entities in already-written answers, and how much time an earlier probe saves in a separate scoring pass.
 
@@ -14,7 +14,7 @@ Stopping at block 14 cut scoring time by 50.5% in this benchmark. Timing starts 
 
 Open [the Colab notebook](https://colab.research.google.com/drive/1q5BB7QeFv2WbJ-yCwVdVfFObLXdvdpos), select an **NVIDIA GPU runtime** such as T4, and choose **Run all**. The notebook downloads the pinned model and data, trains a separate probe for each block, scores the held-out test set, calculates intervals, and benchmarks blocks 14 and 30. The full experiment can take hours.
 
-For a local GPU run, open [longfact_layer_probes.ipynb](longfact_layer_probes.ipynb) from the repository root in Jupyter with CUDA-enabled PyTorch and Git available. The notebook installs its remaining dependencies. Checkpoints and scores go to `runs/`. To resume across Colab sessions, set the `LONGFACT_RUN_DIR` environment variable to a directory on mounted Drive before starting.
+For a local GPU run, open [longfact_hallucination_probes_by_layer.ipynb](longfact_hallucination_probes_by_layer.ipynb) from the repository root in Jupyter with CUDA-enabled PyTorch and Git available. The notebook installs its remaining dependencies. Checkpoints and scores go to `runs/`. To resume across Colab sessions, set the `LONGFACT_RUN_DIR` environment variable to a directory on mounted Drive before starting.
 
 ## Explore the recorded results
 
