@@ -12,9 +12,9 @@ Stopping at block 14 cut scoring time by 50.5% in this benchmark. Timing starts 
 
 ## Run the experiment
 
-Open [the Colab notebook](https://colab.research.google.com/drive/1q5BB7QeFv2WbJ-yCwVdVfFObLXdvdpos), select an **NVIDIA GPU runtime** such as T4, and choose **Run all**. The notebook downloads the pinned model and data, trains a separate probe for each block, scores the held-out test set, calculates intervals, and benchmarks blocks 14 and 30. The full experiment can take hours.
+Open [the Colab notebook](https://colab.research.google.com/drive/1q5BB7QeFv2WbJ-yCwVdVfFObLXdvdpos), select a **GPU runtime** such as T4, and choose **Run all**. The notebook downloads the pinned model and data, trains a separate probe for each block, scores the held-out test set, calculates intervals, and benchmarks blocks 14 and 30. The full experiment can take hours.
 
-For a local GPU run, open [longfact_hallucination_probes_by_layer.ipynb](longfact_hallucination_probes_by_layer.ipynb) from the repository root in Jupyter with CUDA-enabled PyTorch and Git available. The notebook installs its remaining dependencies. Checkpoints and scores go to `runs/`. To resume across Colab sessions, set the `LONGFACT_RUN_DIR` environment variable to a directory on mounted Drive before starting.
+For a local GPU run, open [longfact_hallucination_probes_by_layer.ipynb](longfact_hallucination_probes_by_layer.ipynb) from the repository root in Jupyter with Git and a PyTorch installation that exposes a supported GPU through `torch.cuda`. The notebook installs its remaining dependencies. Checkpoints and scores go to `runs/`. To resume across Colab sessions, set the `LONGFACT_RUN_DIR` environment variable to a directory on mounted Drive before starting.
 
 ## Explore the recorded results
 
