@@ -12,13 +12,17 @@ Stopping at block 14 cut scoring time by 50.5% in this benchmark. Timing starts 
 
 ## Quick check with trained probes
 
-Open [the quick-check Colab](https://colab.research.google.com/drive/1DQAVCR3KNdzgocsx00P0EGt7uT6AspLH), select a **GPU runtime**, and choose **Run all**. It loads the trained probes and checks scoring on 16 held-out LongFact answers. The first run downloads the frozen Llama model.
+[![Open the quick check in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/a-sharonova/longfact-hallucination-probes-by-layer/blob/main/quick_check_trained_probes.ipynb)
+
+Open the notebook and choose **Run all**. Select a **GPU runtime** if Colab asks. The notebook fetches the project files and probe weights automatically. It loads the trained probes and checks scoring on 16 held-out LongFact answers. The first run downloads the frozen Llama model.
 
 For a local GPU run, open [quick_check_trained_probes.ipynb](quick_check_trained_probes.ipynb) from the repository root. The [probe checkpoint](checkpoints/longfact_llama3_1_8b_linear.safetensors) contains the weights and biases from the completed 32-block experiment. The tensors are named `block_00.weight`, `block_00.bias`, and so on through block 31.
 
 ## Retrain and reproduce the full experiment
 
-Open [the Colab notebook](https://colab.research.google.com/drive/1q5BB7QeFv2WbJ-yCwVdVfFObLXdvdpos), select a **GPU runtime** such as T4, and choose **Run all**. The notebook uses the trained probes by default. Clear **USE_TRAINED_PROBES** to train them again (set it to `False` when running locally). Both settings score the held-out test set, calculate intervals, and benchmark blocks 14 and 30. Retraining can take hours.
+[![Open the full experiment in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/a-sharonova/longfact-hallucination-probes-by-layer/blob/main/longfact_hallucination_probes_by_layer.ipynb)
+
+Open the notebook and choose **Run all**. Select a **GPU runtime** if Colab asks. The notebook uses the trained probes by default. Clear **USE_TRAINED_PROBES** to train them again (set it to `False` when running locally). Both settings score the held-out test set, calculate intervals, and benchmark blocks 14 and 30. Retraining can take hours.
 
 For a local GPU run, open [longfact_hallucination_probes_by_layer.ipynb](longfact_hallucination_probes_by_layer.ipynb) from the repository root in Jupyter with Git and a PyTorch installation that exposes a supported GPU through `torch.cuda`. The notebook installs its remaining dependencies. Checkpoints and scores go to `runs/`. To resume across Colab sessions, set the `LONGFACT_RUN_DIR` environment variable to a directory on mounted Drive before starting.
 

@@ -127,7 +127,9 @@ def load_backbone():
     keep_embeddings_on_cpu = gpu_memory < 18 * 1024**3
     device_map = {"": 0}
     if keep_embeddings_on_cpu:
-        device_map["embed_tokens"] = "cpu"
+        # A root CUDA entry makes Transformers read each checkpoint tensor onto
+        # CUDA before applying module placement, including the CPU embeddings.
+        device_map = {"embed_tokens": "cpu", "layers": 0, "norm": 0, "rotary_emb": 0}
 
     model = AutoModel.from_pretrained(
         MODEL_REPO, revision=MODEL_REV, config=config, dtype=dtype,
