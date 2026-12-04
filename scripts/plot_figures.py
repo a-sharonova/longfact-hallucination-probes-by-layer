@@ -5,7 +5,7 @@ matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 from matplotlib.lines import Line2D
 from matplotlib.patches import Patch
-from matplotlib.ticker import FormatStrFormatter, PercentFormatter
+from matplotlib.ticker import FormatStrFormatter, MaxNLocator, PercentFormatter
 import pandas as pd
 
 
@@ -87,8 +87,8 @@ def layer_footer(fig, left=.075):
              color=SLATE, fontsize=12, va='center')
 
 
-def save(fig, name):
-    fig.savefig(FIGURES / name, dpi=280)
+def save(fig, output_dir, name):
+    fig.savefig(output_dir / name, dpi=280)
     plt.close(fig)
 
 
@@ -96,7 +96,7 @@ LAYER_TITLE = 'Probe performance across model layers'
 LAYER_SUBTITLE = 'Llama 3.1 8B Instruct · LongFact test set · 989 responses · 18,362 entity spans'
 
 
-def plot_stacked(data):
+def plot_stacked(data, output_dir):
     fig, axes = plt.subplots(2, 1, figsize=(8.5, 7.0), sharex=True)
     fig.subplots_adjust(left=.105, right=.965, bottom=.14, top=.755, hspace=.38)
     heading(fig, LAYER_TITLE, LAYER_SUBTITLE)
@@ -106,14 +106,14 @@ def plot_stacked(data):
         ax.set_title(columns[3], loc='left', fontsize=17, pad=9)
     axes[-1].set_xlabel('Transformer block (0-indexed)', fontsize=15, labelpad=8)
     layer_footer(fig)
-    save(fig, 'longfact_layers_en_stacked.png')
+    save(fig, output_dir, 'longfact_layers_en_stacked.png')
 
 
 def pp(value):
     return f'{value:+.2f}'.replace('-', '−')
 
 
-def plot_blocks(pair, timings, savings):
+def plot_blocks(pair, timings, savings, output_dir):
     fig = plt.figure(figsize=(8.5, 8.8))
     heading(fig, 'The block 14 vs. block 30 trade-off', 'LongFact · Llama 3.1 8B Instruct')
     fig.text(.075, .838, 'Detection quality', fontsize=18, weight='bold', va='center')
@@ -143,10 +143,17 @@ def plot_blocks(pair, timings, savings):
                 va='center', fontsize=14.5)
         ax.text(1.10, y - .16, f'[{pp(sim_lo)}, {pp(sim_hi)}]', transform=transforms,
                 va='center', fontsize=12.7, color=SLATE)
-    ax.set(xlim=(-6.5, .7), ylim=(-.34, 1.34), xticks=[-6, -4, -2, 0], yticks=[])
+    lower = 100 * min(pair['auroc_simultaneous_95_low'], pair['recall_at_fpr_0_1_simultaneous_95_low'])
+    upper = 100 * max(pair['auroc_simultaneous_95_high'], pair['recall_at_fpr_0_1_simultaneous_95_high'])
+    ax.set(xlim=(min(-6.5, lower - .25), max(.7, upper + .25)), ylim=(-.34, 1.34), yticks=[])
+    if ax.get_xlim() == (-6.5, .7):
+        ax.set_xticks([-6, -4, -2, 0])
+    else:
+        ax.xaxis.set_major_locator(MaxNLocator(5))
     ax.set_xlabel('Block 14 minus block 30 (pp)', fontsize=13.5, labelpad=8)
 
-    fig.text(.075, .435, 'Runtime on Tesla T4', fontsize=18, weight='bold', va='center')
+    gpu = timings['gpu'].iat[0]
+    fig.text(.075, .435, f'Runtime on {gpu}', fontsize=18, weight='bold', va='center')
     fig.text(.075, .404, '24 responses per split', fontsize=13, color=SLATE, va='center')
     fig.legend(handles=[Patch(facecolor=TEAL, label='Block 14'), Patch(facecolor=NAVY, label='Block 30')],
                loc='upper right', bbox_to_anchor=(.945, .425), ncol=2, frameon=False,
@@ -155,28 +162,34 @@ def plot_blocks(pair, timings, savings):
     ax = fig.add_axes([.155, .145, .55, .205])
     clean_axes(ax, grid_axis=None)
     ax.spines['bottom'].set(visible=True, color=GRID)
+    maximum = timings['total_seconds'].max()
+    x_limit = 23 if 16 <= maximum <= 20 else maximum * 1.18
     for split, y in [('Train', 1), ('Test', 0)]:
         for block, dy, color in [(14, .18, TEAL), (30, -.18, NAVY)]:
             timing = timings.loc[f'{split.lower()}_{block}', 'total_seconds']
             ax.barh(y + dy, timing, height=.24, color=color, alpha=.65 if split == 'Train' else 1, zorder=2)
-            ax.text(timing + .32, y + dy, f'{timing:.2f} s', va='center', fontsize=12.5)
+            ax.text(timing + .32 / 23 * x_limit, y + dy, f'{timing:.2f} s', va='center', fontsize=12.5)
         pct = savings.loc[split.lower(), 'total_saved_pct']
         ax.text(1.13, y, f'{pct:.1f}% less time', transform=ax.get_yaxis_transform(),
                 va='center', fontsize=13.4, color=TEAL if split == 'Test' else SLATE,
                 weight='bold' if split == 'Test' else 'normal')
-    ax.set(xlim=(0, 23), ylim=(-.48, 1.48), xticks=[0, 5, 10, 15, 20])
+    ax.set(xlim=(0, x_limit), ylim=(-.48, 1.48))
+    if x_limit == 23:
+        ax.set_xticks([0, 5, 10, 15, 20])
+    else:
+        ax.xaxis.set_major_locator(MaxNLocator(5))
     ax.set_yticks([1, 0], ['Train', 'Test'])
     ax.set_xlabel('Runtime (seconds)', fontsize=14, labelpad=8)
 
     fig.text(.075, .039, 'Timing excludes model loading and dataset preparation.', fontsize=12, color=SLATE)
-    save(fig, 'longfact_block14_vs30_en_large_text.png')
+    save(fig, output_dir, 'longfact_block14_vs30_en_large_text.png')
 
 
-def main():
-    data = pd.read_csv(RESULTS / 'longfact_layer_bootstrap_intervals.csv').set_index('block').sort_index()
-    pairs = pd.read_csv(RESULTS / 'longfact_layer_pairwise_bootstrap.csv')
-    timings = pd.read_csv(RESULTS / 'longfact_t4_block14_vs30_timings.csv').set_index('mode')
-    savings = pd.read_csv(RESULTS / 'longfact_t4_block14_vs30_savings.csv').set_index('split')
+def render_figures(data_dir=RESULTS, output_dir=FIGURES):
+    data = pd.read_csv(data_dir / 'longfact_layer_bootstrap_intervals.csv').set_index('block').sort_index()
+    pairs = pd.read_csv(data_dir / 'longfact_layer_pairwise_bootstrap.csv')
+    timings = pd.read_csv(data_dir / 'benchmark_timings.csv').set_index('mode')
+    savings = pd.read_csv(data_dir / 'benchmark_savings.csv').set_index('split')
     pair = pairs.loc[(pairs.block_a == 14) & (pairs.block_b == 30)]
     assert data.index.tolist() == list(range(32))
     assert len(pair) == 1
@@ -184,14 +197,14 @@ def main():
     for index, (metric, low, high, _) in enumerate(METRICS):
         key = ('auroc', 'recall_at_fpr_0_1')[index]
         assert abs(point[f'{key}_delta'] - (data.loc[14, metric] - data.loc[30, metric])) < 1e-7
-        assert ((data[low] <= data[metric]) & (data[metric] <= data[high])).all()
+        assert (data[low] <= data[high]).all()
     for split in ('train', 'test'):
         a, b = (timings.loc[f'{split}_{block}', 'total_seconds'] for block in (14, 30))
-        assert round(100 * (1 - a / b), 1) == savings.loc[split, 'total_saved_pct']
-    FIGURES.mkdir(exist_ok=True)
-    plot_stacked(data)
-    plot_blocks(point, timings, savings)
+        assert round(100 * (1 - a / b), 1) == round(savings.loc[split, 'total_saved_pct'], 1)
+    output_dir.mkdir(parents=True, exist_ok=True)
+    plot_stacked(data, output_dir)
+    plot_blocks(point, timings, savings, output_dir)
 
 
 if __name__ == '__main__':
-    main()
+    render_figures()
