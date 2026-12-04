@@ -1,0 +1,5 @@
+mode,gpu,responses,input,backbone_forward,copy_to_cpu,probe_work,batch_and_optimizer,total_seconds,collection_share,activation_seconds
+train_14,Tesla T4,24,0.0678,7.3066,0.0448,0.2941,0.0242,7.7375,0.9589,7.4192
+train_30,Tesla T4,24,0.0669,15.5109,0.0474,0.2185,0.0049,15.8487,0.9859,15.6253
+test_30,Tesla T4,24,0.0853,19.1578,0.0543,0.1195,0.0,19.4169,0.9938,19.2974
+test_14,Tesla T4,24,0.0834,9.3366,0.0537,0.1348,0.0,9.6085,0.986,9.4737

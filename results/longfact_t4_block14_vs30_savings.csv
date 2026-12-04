@@ -1,0 +1,4 @@
+split,activation_saved_pct,total_saved_pct
+train,52.5,51.2
+test,50.9,50.5
+combined_estimate,52.3,51.1
