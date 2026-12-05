@@ -14,7 +14,7 @@ Stopping at block 14 cut scoring time by 50.5% in this benchmark. Timing starts 
 
 ![Detection quality and Tesla T4 runtime for blocks 14 and 30](figures/longfact_block14_vs30_en_large_text.png)
 
-Using the authors’ released block-30 probe gave **0.848 AUROC** on the same LongFact test set, compared with **0.854** in the paper. The [replication table](results/released_probe_metrics.csv) records both precision settings.
+Using the authors’ released block-30 probe gave **0.848 AUROC** and **58% recall at 10% FPR** on the same LongFact test set, compared with **0.854** and **59%** in the paper. The [replication table](results/released_probe_metrics.csv) records both precision settings.
 
 ## Quick check with trained probes
 
@@ -36,7 +36,7 @@ For a local GPU run, open [longfact_hallucination_probes_by_layer.ipynb](longfac
 
 The [per-entity scores](results/test_entity_scores.parquet) contain one score for each of the 18,362 labeled spans at every decoder block. The table preserves the score values from the original experiment. `row_id` is the zero-based row in the [pinned LongFact test split](https://huggingface.co/datasets/obalcells/longfact-annotations/tree/949fd2f71b3efd403350e38539340d9d9ceefc9d/Meta-Llama-3.1-8B-Instruct). `token_start` is inclusive, `token_stop` is exclusive, and `label = 1` means unsupported or unverified.
 
-From a checkout of [`v1.0`](https://github.com/a-sharonova/longfact-hallucination-probes-by-layer/tree/v1.0), run the following commands. The bootstrap command saves fresh interval tables under `runs/bootstrap_from_scores/`. The plotting command uses the recorded tables and saves PNGs under `runs/figures/`.
+From a checkout of [`v1.0`](https://github.com/a-sharonova/longfact-hallucination-probes-by-layer/tree/v1.0), run the following commands. The bootstrap command takes a few minutes on a typical CPU and saves fresh interval tables under `runs/bootstrap_from_scores/`. The plotting command uses the recorded tables and saves PNGs under `runs/figures/`.
 
 ```bash
 python -m pip install -r requirements.txt
@@ -44,7 +44,7 @@ python -m scripts.analyze_scores
 python scripts/plot_figures.py
 ```
 
-The Coca-Cola example is `row_id = 9`, with token span `[392, 394)` for “2018”. The saved score is **0.4323** at block 14 and **0.7363** at block 30.
+For the Coca-Cola example from the blog post, use `row_id = 9`, with token span `[392, 394)` for “2018”. The saved score is **0.4323** at block 14 and **0.7363** at block 30.
 
 ## How the comparison works
 
